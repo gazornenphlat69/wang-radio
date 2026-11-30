@@ -25,7 +25,7 @@ __pycache__/
 test_run_*/
 tmp_station_*/
 
-# ---- Android (no Gradle wrapper in this repo; GitHub Actions builds the APK) ----
+# ---- Android (the Gradle wrapper is committed; GitHub Actions builds the APK) ----
 .gradle/
 build/
 app/build/

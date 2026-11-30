@@ -1,15 +1,29 @@
-# WANG Radio — Android companion app
+# WANG Radio — HomeRadio station and Android companion app
 
-Plays your HomeRadio station on your phone and in Android Auto. It shows album artwork, and star ratings are saved on the station PC and copied to Plex.
+HomeRadio is a self-hosted internet radio station that plays your own music collection. The WANG Radio Android app plays it on your phone and in Android Auto, with album artwork and star ratings.
 
-## Get the APK (no Android Studio needed)
-1. Create a free GitHub account, then make a new **private** repository named `wang-radio`.
-2. Upload everything in this folder to that repository. On the repository page, choose **Add file → Upload files** and drag the folder contents in. Include the hidden `.github` folder, because that is what builds the app.
-3. Open the **Actions** tab. The **Build WANG Radio APK** job runs automatically and takes about 5 minutes.
-4. Open the finished run and download **WANG-Radio-apk** under *Artifacts*. Unzip it to get `WANG-Radio.apk`.
-5. Copy the APK to your phone and tap it to install. Android asks you to allow installs from that source; allow it.
+## Run the station (Windows PC)
+You need:
+- **Python 3.11 or newer** (the code uses the standard library only, so there is nothing to `pip install`). Get it from python.org or `winget install Python.Python.3.12`.
+- **ffmpeg and ffprobe on your PATH.** Run `winget install ffmpeg`, then open a new terminal.
+- Optional: **Ollama** or another model server, for the AI DJ. See `AI_SETUP.md`.
 
-You can also build it in Android Studio: **Open** this folder, then choose **Build → Build APK(s)**.
+Steps:
+1. Put this folder somewhere permanent, for example `T:\sync\PROJECTS\homeradio_files`.
+2. Copy `radio_example.toml` to `radio.toml` in the same folder. Edit it: set `[paths] music` to your music folder, and set `[stream] password` to something only you know.
+3. Start the station with `python radio.py`, or double-click `WANG Radio.bat`. Open `http://localhost:8000` (or the port you set) to hear it.
+4. If the station is silent, that is the default. `play_only_when_listening = true` keeps it quiet until someone connects. Set it to `false` in `[stream]` to play with nobody listening.
+
+`radio.toml` holds your passwords and tokens, so keep it private and don't commit it. For the AI DJ, copy the `[ai]` sections from `radio_ai_example.toml` into `radio.toml`.
+
+## Get the Android APK
+The APK is built automatically by GitHub Actions. You don't need Android Studio.
+1. Fork this repository on GitHub, or make your own copy of it (keep the hidden `.github` folder).
+2. Open the **Actions** tab of your copy. The **Build WANG Radio APK** job runs automatically and takes about 5 minutes.
+3. Open the finished run and download **WANG-Radio-apk** under *Artifacts*. Unzip it to get `WANG-Radio.apk`.
+4. Copy the APK to your phone and tap it to install. Android asks you to allow installs from that source; allow it.
+
+You can also build it in Android Studio: **Open** the `app` project folder, then choose **Build → Build APK(s)**.
 
 ## Stations
 The app opens on the **station list**. It shows every station the server runs, one per music folder set up in `[[channels]]` in `radio.toml`, each with its current song. Tap one to tune in. The station you're tuned to has an orange **Your station** tag and full-colour artwork; the others show in black and white. On the player screen, tap the back arrow or the station name to go back to the list. In Android Auto, the stations appear as a list, and you pick one there.
@@ -29,7 +43,6 @@ Who can change settings:
 - **At home (same Wi-Fi as the station):** it just works.
 - **Away from home** (through the Cloudflare link): add `admin_password = "something"` under `[stream]` in `radio.toml` and restart the station. The app asks for it once and remembers it. Without it, the app shows *Settings open only on your home network*.
 
-This needs the updated `radio.py` (the one with the settings page in the web player).
 
 ## Android Auto
 Android Auto only shows apps installed from the Play Store unless you turn on unknown sources. Do this once on your phone:
