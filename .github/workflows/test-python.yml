@@ -1,0 +1,23 @@
+name: Python checks
+
+# Compiles the station code and runs the unit part of the test harness.
+# The APK build lives in build-apk.yml.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Check ffmpeg is installed
+        run: ffmpeg -version | head -1 && ffprobe -version | head -1
+      - name: Compile
+        run: python -m py_compile radio.py homeradio_ai.py homeradio_chat.py test_station.py
+      - name: Unit tests
+        run: python test_station.py --unit-only

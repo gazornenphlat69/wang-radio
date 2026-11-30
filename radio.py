@@ -117,20 +117,19 @@ class Ratings:
             return e["stars"]
 
     def _save(self, e, info, what):
-        if True:
-            e.update({k: info.get(k, "") for k in ("title", "artist", "album", "file")})
-            e["path"] = info.get("path", e.get("path", ""))
-            e["updated"] = dt.datetime.now().isoformat(timespec="seconds")
-            tmp = self.path + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(self.data, f, indent=1, ensure_ascii=False)
-            os.replace(tmp, self.path)
-            new = not os.path.exists(self.log_path)
-            with open(self.log_path, "a", encoding="utf-8", newline="") as f:
-                if new:
-                    f.write("time,vote,artist,title,album,file\n")
-                row = [e["updated"], what, e["artist"], e["title"], e["album"], e["file"]]
-                f.write(",".join('"' + str(x).replace('"', "'") + '"' for x in row) + "\n")
+        e.update({k: info.get(k, "") for k in ("title", "artist", "album", "file")})
+        e["path"] = info.get("path", e.get("path", ""))
+        e["updated"] = dt.datetime.now().isoformat(timespec="seconds")
+        tmp = self.path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(self.data, f, indent=1, ensure_ascii=False)
+        os.replace(tmp, self.path)
+        new = not os.path.exists(self.log_path)
+        with open(self.log_path, "a", encoding="utf-8", newline="") as f:
+            if new:
+                f.write("time,vote,artist,title,album,file\n")
+            row = [e["updated"], what, e["artist"], e["title"], e["album"], e["file"]]
+            f.write(",".join('"' + str(x).replace('"', "'") + '"' for x in row) + "\n")
 
     def get(self, tid):
         return (self.data.get(tid) or {}).get("rating")
@@ -1033,6 +1032,26 @@ class TomlFile:
         return None
 
 
+class BodyTooLarge(Exception):
+    """Raised when a request body is bigger than the endpoint allows."""
+
+
+def read_request_body(handler, limit):
+    """Read a POST body, refusing anything whose Content-Length is over `limit` bytes.
+
+    The length is checked before any bytes are read, so a huge advertised length
+    never makes the station allocate memory for it."""
+    try:
+        n = int(handler.headers.get("Content-Length", 0) or 0)
+    except ValueError:
+        raise ValueError("bad Content-Length")
+    if n < 0:
+        raise ValueError("bad Content-Length")
+    if n > limit:
+        raise BodyTooLarge(n)
+    return handler.rfile.read(n) if n else b""
+
+
 def settings_denied_reason(handler, admin_password):
     """None when settings are allowed, else a short reason naming what blocked it
     (the proxy header, the wrong admin password, or a non-local source address)."""
@@ -1215,9 +1234,11 @@ def make_handler(hub):
                     log.warning("Settings denied for %s: %s", self.client_ip(), reason)
                     return self.send(403, "application/json", json.dumps({"error": "denied"}).encode())
                 try:
-                    n = int(self.headers.get("Content-Length", 0) or 0)
-                    changes = json.loads(self.rfile.read(n) or b"{}")
+                    changes = json.loads(read_request_body(self, 64 * 1024) or b"{}")
                     err = TomlFile(CONFIG_PATH).save(changes) if changes else None
+                except BodyTooLarge:
+                    return self.send(413, "application/json",
+                                     json.dumps({"ok": False, "error": "Request too large"}).encode())
                 except (ValueError, OSError) as e:
                     err = str(e)
                 if not err:
@@ -1246,8 +1267,11 @@ def make_handler(hub):
                     return self.send(503, "application/json", json.dumps(
                         {"ok": False, "error": "Chat is off"}).encode())
                 try:
-                    n = int(self.headers.get("Content-Length", 0) or 0)
-                    req = json.loads(self.rfile.read(n) or b"{}") if n else {}
+                    body = read_request_body(self, 8 * 1024)
+                    req = json.loads(body or b"{}") if body else {}
+                except BodyTooLarge:
+                    return self.send(413, "application/json",
+                                     json.dumps({"ok": False, "error": "Request too large"}).encode())
                 except ValueError:
                     req = {}
                 if path == "/chat/approve":
@@ -1278,8 +1302,11 @@ def make_handler(hub):
             if path != "/rate":
                 return self.send_error(404)
             try:
-                n = int(self.headers.get("Content-Length", 0) or 0)
-                req = json.loads(self.rfile.read(n) or b"{}") if n else {}
+                body = read_request_body(self, 8 * 1024)
+                req = json.loads(body or b"{}") if body else {}
+            except BodyTooLarge:
+                return self.send(413, "application/json",
+                                 json.dumps({"ok": False, "error": "Request too large"}).encode())
             except ValueError:
                 req = {}
             rating = (req.get("rating") or qs.get("rating", [""])[0]).lower()

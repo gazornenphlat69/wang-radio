@@ -1,0 +1,52 @@
+# radio_example.toml - a minimal, working station config.
+#
+# Copy this file to radio.toml (in the same folder as radio.py) and edit it.
+# radio.py will not start without radio.toml. radio.toml holds secrets, so never commit it.
+# The AI DJ is optional: for it, copy the [ai] sections from radio_ai_example.toml.
+
+[station]
+name = "My Radio"                 # shown on the web player and in the Android app
+
+[paths]
+# Folders with your music. Subfolders are scanned too. Use forward slashes or doubled
+# backslashes on Windows, for example "C:/Music" or "C:\\Music".
+music = ["C:/Music"]
+assets = "assets"                 # next.mp3, back.mp3 and record_scratch.mp3 live here
+
+[stream]
+host = "0.0.0.0"                  # listen on all network interfaces; use "127.0.0.1" for this PC only
+port = 8000
+password = "change-me"            # required by players and the Android app as ?key=
+# admin_password = "another-secret"   # optional. Lets /settings and /restart work away from home
+#                                     # (sent as X-Admin-Password). Without it, they work on the home network only.
+bitrate = "128k"
+burst_seconds = 4                 # how much audio a new listener gets right away (default 4)
+# play_only_when_listening = true   # default true: the station stays silent until someone connects.
+#                                   # Set it to false to keep playing with nobody listening.
+
+# One channel is enough to start. Add more [[channels]] blocks later for other stations.
+[[channels]]
+id = "main"
+name = "Main"
+# music = ["D:/Other/Music"]        # optional: give this channel its own folders instead of [paths] music
+# dj_breaks = true                  # DJ talk between songs (needs the AI section)
+# allow_skip = true                 # false turns off Next and Back for this channel
+
+# Time, weather and headlines. Weather and news are off here; turn them on with your location and feeds.
+[weather]
+enabled = false
+# latitude = 40.71
+# longitude = -74.01
+# location_name = "New York"
+# units = "fahrenheit"
+
+[news]
+enabled = false
+# feeds = ["https://example.com/rss"]
+# count = 3
+
+# Plex is optional. It supplies star ratings and a health check. Leave the token empty to turn it off.
+[plex]
+enabled = false
+# url = "http://127.0.0.1:32400"
+# token = "your-plex-token"

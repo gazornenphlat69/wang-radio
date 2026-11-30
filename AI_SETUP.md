@@ -1,56 +1,48 @@
-# HomeRadio AI setup
+# HomeRadio AI setup (Windows)
 
-## 1. Install
-```bash
-curl -fsSL https://ollama.com/install.sh | sh
+The AI DJ is optional. Without it the station plays the template breaks exactly as before.
+
+## 1. Install Ollama and a model
+In PowerShell:
+```powershell
+winget install Ollama.Ollama
 ollama pull llama3.1:8b
 ```
-Put `homeradio_ai.py` next to `radio.py`, and copy the sections from `radio_ai_example.toml` into `radio.toml`.
+Use the model name that matches `[ai.models]` in your `radio.toml`. Ollama listens on `http://localhost:11434` by default, which matches the example config.
 
-Optional voices (each runs as a small local server; if one is down, the station falls back to espeak-ng):
+Then copy the `[ai]` sections from `radio_ai_example.toml` into `radio.toml`. `homeradio_ai.py` sits next to `radio.py`; it is imported automatically, and `homeradio_chat.py` is loaded lazily when chat is used.
+
+## 2. Voices
+The default voice is Windows System.Speech (PowerShell), which needs no install. Set `engine = "windows"` and a voice name to choose one. Other engines run as small local servers:
 - **Kokoro**: Kokoro-FastAPI on port 8880. Runs fine on CPU.
 - **Chatterbox**: chatterbox-tts-api on port 4123. Wants a GPU. It can clone a voice from a short sample.
+- **Piper** and a custom **command** engine are also supported. The command engine runs a shell command as arbitrary code, so only use commands you wrote yourself.
 
-## 2. Test each piece before wiring it in
-```bash
-python3 homeradio_ai.py break       # the DJ writes a sample break
-python3 homeradio_ai.py voice       # writes test_voice.wav
-python3 homeradio_ai.py facts --artist "Fleetwood Mac"
-python3 homeradio_ai.py phone-in    # writes test_call.wav
-python3 homeradio_ai.py similar     # shows songs boosted by your ratings
+If a voice server is down or a render fails, the station uses its normal voice for that break. It never leaves dead air.
+
+## 3. Test each piece before wiring it in
+Run these from the station folder. They read `radio.toml` by default; add `--config` to point elsewhere.
+```powershell
+python homeradio_ai.py break                      # the DJ writes a sample break
+python homeradio_ai.py voice                      # renders a test voice clip
+python homeradio_ai.py facts --artist "Fleetwood Mac"
+python homeradio_ai.py phone-in                   # writes a sample phone-in
+python homeradio_ai.py plex                       # checks the Plex connection
 ```
 
-## 3. Hooks in radio.py
-```python
-from homeradio_ai import Station
-ai = Station("radio.toml")
-ai.set_library(all_song_paths)              # at startup and after each rescan
-
-# picking songs: replaces random.choice over the shuffle pool
-song = ai.choose_song(candidates)           # never returns a 1-star song
-
-# when a song STARTS, write the break that follows it
-ctx = {"kind": "top",                       # "top", "half", "quarter" or "song"
-       "time": "7:00", "weather": forecast, "headline": headlines[0],
-       "prev": {"title": t, "artist": a, "path": p},
-       "next": {"title": t2, "artist": a2, "path": p2}}
-if ai.wants_to_talk(ctx, channel):
-    ai.prepare_break(key, ctx, channel)
-
-# at the break: AI text if ready, otherwise your existing template
-text, from_ai = ai.break_text(key, template_text, channel)
-ai.speak(text, channel, "break.wav")
-
-# phone-ins: check at a song boundary
-if ai.phone_in_due():
-    wav = ai.make_phone_in(ctx, channel, "call.wav")   # None means skip it
-
-# after saving a star rating
-ai.rating_changed()
-```
+## 4. How radio.py uses the AI module
+You don't need to wire anything in by hand. `radio.py` creates one `Station` object from `homeradio_ai.py` and calls it at these points:
+- **Song choice:** `choose_song(pool)` picks from the candidates. It never returns a 1-star song.
+- **Ratings:** `rating_changed()` runs after any star rating is saved.
+- **Song changes:** `note_track()` tells the AI which song just started and which is next.
+- **Breaks:** `wants_to_talk(kind, persona)` decides whether a break gets talk. `write_break(ctx, persona)` writes the text in a background thread. Playout uses it only if it's ready in time; otherwise the template plays.
+- **Speaking:** `speak(text, persona, out_path)` renders a break or voice-over. It returns nothing on failure, and playout falls back.
+- **Phone-ins:** `phone_in_due()` and `make_phone_in(ctx, persona, out_path)`, checked at song boundaries. A return of None means skip it.
+- **Health:** `health()` feeds the `/health` page.
 
 ## Notes
 - **1-star songs** are never chosen again. Rating a song higher in the app lifts the ban.
-- **Similar songs** use Plex sonic analysis when your server has it (a Plex Pass feature). Otherwise they use Plex's similar-artist list, and otherwise songs by the same artist.
-- **The DJ** can only state facts found word-for-word on Wikipedia. Any break that names a song not in the break, or that has links or formatting, is thrown out and your template plays instead.
-- **Headlines** are still read by your existing code. The DJ only mentions one if you pass it in.
+- **Ratings** steer rotation: lower-rated songs come up less often, higher-rated ones a bit more. Similar-song picks were removed.
+- **The DJ** can only state facts found word-for-word on Wikipedia. Any break that names a song not in the break, or that has links or formatting, is thrown out and the template plays instead.
+- **Headlines and time checks** are read word-for-word by `radio.py`. The DJ only mentions them if they are passed in.
+- **Timeouts:** the model waits `timeout_seconds` (default 120) under `[ai]`. Background lookups use `background_timeout_seconds`.

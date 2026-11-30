@@ -93,6 +93,12 @@ extra = { exaggeration = 0.5 }         # passed straight to the server
 [ai.voices.piper]
 binary = "piper"
 
+# Custom command engine (engine = "command"). WARNING: the command runs through the shell as
+# arbitrary code, as the station user. Only use commands you wrote yourself. Speech text is sent
+# on stdin; {out} is replaced with the output .wav path. Nothing else is substituted.
+# [ai.voices.command]
+# command = "my-tts --out {out}"
+
 # ---- Personas (one per channel) --------------------------------------------
 [ai.personas.default]
 name = "Dana"

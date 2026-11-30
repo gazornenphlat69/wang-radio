@@ -398,6 +398,10 @@ class Voices:
                        capture_output=True)
 
     def _command(self, text, v, out):
+        # SECURITY: this engine runs `command` through the shell (shell=True), so it is arbitrary
+        # code execution as the station user. Only use commands you wrote yourself. Anyone who can
+        # write radio.toml, including through the settings page, can change it. The speech text is
+        # sent on stdin and never substituted into the command; only {out} is filled in.
         subprocess.run(v["command"].format(out=out), shell=True, input=text.encode(),
                        check=True, timeout=180, capture_output=True)
 
