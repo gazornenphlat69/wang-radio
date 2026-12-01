@@ -15,8 +15,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
       - name: Check ffmpeg is installed
-        run: ffmpeg -version | head -1 && ffprobe -version | head -1
+        run: |
+          set -e
+          ffmpeg -version | head -1
+          ffprobe -version | head -1
       - name: Compile
         run: python -m py_compile radio.py homeradio_ai.py homeradio_chat.py test_station.py
       - name: Unit tests
