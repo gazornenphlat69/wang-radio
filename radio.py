@@ -366,12 +366,26 @@ def list_audio(folder):
 DAILY_ID_RE = re.compile(r"^waing-(\d{4}-\d{2}-\d{2})-\d+\.mp3$", re.IGNORECASE)
 
 
+def daily_id_staging_dirs(value, base_dir):
+    """Where staged daily ID batches are picked up from. With no setting, the station
+    checks DailyIDsStaging next to radio.py first (so a station folder shared between
+    computers works as the drop point), then ~/WaingDailyIDs. A set value is the one
+    folder to check (relative paths anchored at radio.py's folder); "" turns it off."""
+    if value is None:
+        return [os.path.join(base_dir, "DailyIDsStaging"),
+                os.path.expanduser("~/WaingDailyIDs")]
+    value = os.path.expanduser(str(value))
+    if not value:
+        return []
+    return [value if os.path.isabs(value) else os.path.join(base_dir, value)]
+
+
 def sync_daily_ids(staging_dir, daily_dir):
     """Move a staged batch of daily station IDs into the station's DailyIDs folder.
 
-    The batch is dropped in a local staging folder (default ~/WaingDailyIDs) because
-    the station folder itself may live on a network or sync drive that the program
-    delivering the batch cannot write to directly. A batch is complete only when its
+    The batch is dropped in a staging folder (DailyIDsStaging next to radio.py, or
+    ~/WaingDailyIDs) because the program delivering it may not be able to write to
+    the station's DailyIDs folder directly. A batch is complete only when its
     manifest (waing-YYYY-MM-DD.manifest.json, written last) is present and every file
     it lists is there at the listed size, so a half-copied batch is never swapped in.
     Today's files are copied in and verified first; only then are the previous days'
@@ -3140,13 +3154,12 @@ class Hub:
         self.plex_watch = PlexWatch(cfg.get("plex", {}), self)
         if self.plex.enabled:
             threading.Thread(target=self.plex_watch.run, daemon=True, name="plex-watch").start()
-        # Daily station IDs arrive in a local staging folder and are swapped into
-        # DailyIDs next to radio.py (see sync_daily_ids). The staging folder defaults
-        # to ~/WaingDailyIDs; [paths] daily_ids_staging overrides it, "" turns it off.
-        staging = paths.get("daily_ids_staging", "~/WaingDailyIDs")
-        staging = os.path.expanduser(str(staging)) if staging else ""
-        self.daily_ids_staging = staging if (not staging or os.path.isabs(staging)) \
-            else os.path.join(here, staging)
+        # Daily station IDs arrive in a staging folder and are swapped into DailyIDs
+        # next to radio.py (see sync_daily_ids). By default the station checks
+        # DailyIDsStaging next to radio.py (handy when the station folder is shared
+        # between computers) and ~/WaingDailyIDs; [paths] daily_ids_staging overrides
+        # both with one folder, "" turns staging off.
+        self.daily_ids_staging = daily_id_staging_dirs(paths.get("daily_ids_staging"), here)
         self.daily_ids_dir = os.path.join(here, "DailyIDs")
         self._daily_sync_lock = threading.Lock()
         self._daily_sync_last = 0.0
@@ -3159,6 +3172,20 @@ class Hub:
                 self.ai.bind_station(cid, station)
         self.default = next(iter(self.stations.values()))
         log.info("Stations: %s", ", ".join(f"{x.name} ({x.base}/)" for x in self.stations.values()))
+        host, port = s.get("host", "0.0.0.0"), int(s.get("port", 8000))
+        for attempt in range(20):                # after a restart the old copy may still hold the port
+            try:
+                srv = ThreadingHTTPServer((host, port), make_handler(self))
+                break
+            except OSError:
+                if attempt == 19:
+                    raise
+                time.sleep(1)
+        srv.daemon_threads = True
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        log.info("Streaming at http://%s:%s/", host, port)
+        self.tunnel = Tunnel(cfg.get("tunnel", {}), port, self.password, cfg.get("notify", {}), self.title)
+        threading.Thread(target=self.tunnel.start, daemon=True, name="tunnel").start()
         self.maybe_sync_daily_ids(force=True)
 
     def maybe_sync_daily_ids(self, force=False):
@@ -3177,27 +3204,15 @@ class Hub:
         if not self._daily_sync_lock.acquire(blocking=False):
             return
         try:
-            date = sync_daily_ids(self.daily_ids_staging, self.daily_ids_dir)
-            if date:
-                log.info("Daily station IDs for %s are in DailyIDs; previous batch removed", date)
+            for staging in self.daily_ids_staging:
+                date = sync_daily_ids(staging, self.daily_ids_dir)
+                if date:
+                    log.info("Daily station IDs for %s are in DailyIDs; previous batch removed", date)
+                    break
         except Exception as e:                   # never let a copy problem reach playout
             log.warning("Daily station ID sync failed, previous batch kept: %s", e)
         finally:
             self._daily_sync_lock.release()
-        host, port = s.get("host", "0.0.0.0"), int(s.get("port", 8000))
-        for attempt in range(20):                # after a restart the old copy may still hold the port
-            try:
-                srv = ThreadingHTTPServer((host, port), make_handler(self))
-                break
-            except OSError:
-                if attempt == 19:
-                    raise
-                time.sleep(1)
-        srv.daemon_threads = True
-        threading.Thread(target=srv.serve_forever, daemon=True).start()
-        log.info("Streaming at http://%s:%s/", host, port)
-        self.tunnel = Tunnel(cfg.get("tunnel", {}), port, self.password, cfg.get("notify", {}), self.title)
-        threading.Thread(target=self.tunnel.start, daemon=True, name="tunnel").start()
 
     def health(self):
         """Everything the health page shows. up = True/False, or None when off or not used."""

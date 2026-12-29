@@ -22,6 +22,12 @@ DailyIDs/*.wav
 DailyIDs/*.flac
 DailyIDs/*.ogg
 DailyIDs/*.m4a
+DailyIDsStaging/*.mp3
+DailyIDsStaging/*.wav
+DailyIDsStaging/*.flac
+DailyIDsStaging/*.ogg
+DailyIDsStaging/*.m4a
+DailyIDsStaging/*.manifest.json
 
 # ---- Python ----
 __pycache__/
