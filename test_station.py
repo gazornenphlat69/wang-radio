@@ -203,6 +203,12 @@ def unit_checks(station_module):
               os.path.isfile(os.path.join(daily, "waing-2026-12-28-01.mp3")))
         with open(os.path.join(staging, "waing-2026-12-29.manifest.json"), "w") as f:
             json.dump({"date": "2026-12-29", "files": files}, f)
+        check("daily ids: staging defaults to shared folder, then home",
+              m.daily_id_staging_dirs(None, tmp) ==
+              [os.path.join(tmp, "DailyIDsStaging"),
+               os.path.expanduser("~/WaingDailyIDs")] and
+              m.daily_id_staging_dirs("", tmp) == [] and
+              m.daily_id_staging_dirs("drop", tmp) == [os.path.join(tmp, "drop")])
         check("daily ids: complete staged batch swaps in and clears staging",
               m.sync_daily_ids(staging, daily) == "2026-12-29" and
               sorted(os.listdir(daily)) == ["keep-me.mp3", "waing-2026-12-29-01.mp3",

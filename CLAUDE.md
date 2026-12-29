@@ -16,7 +16,8 @@ WANG Radio Android app.
   replaced each morning (audio git-ignored). With no `station_ids` in radio.toml, both
   folders next to radio.py are the ID rotation; `station_ids` also accepts a list.
   ID folders are rescanned at every break, so swapping DailyIDs needs no restart.
-  A staged batch in `~/WaingDailyIDs` (`[paths] daily_ids_staging`, `""` = off) with a
+  A staged batch in `DailyIDsStaging/` next to radio.py or `~/WaingDailyIDs`
+  (`[paths] daily_ids_staging` overrides with one folder, `""` = off) with a
   `waing-YYYY-MM-DD.manifest.json` written last is swapped into DailyIDs by the station
   (`sync_daily_ids`, background thread, checked at startup and every 5 minutes in
   `run_break`); incomplete batches are left alone and the previous day stays on air.
