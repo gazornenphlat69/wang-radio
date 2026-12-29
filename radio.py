@@ -363,6 +363,78 @@ def list_audio(folder):
     return files
 
 
+DAILY_ID_RE = re.compile(r"^waing-(\d{4}-\d{2}-\d{2})-\d+\.mp3$", re.IGNORECASE)
+
+
+def sync_daily_ids(staging_dir, daily_dir):
+    """Move a staged batch of daily station IDs into the station's DailyIDs folder.
+
+    The batch is dropped in a local staging folder (default ~/WaingDailyIDs) because
+    the station folder itself may live on a network or sync drive that the program
+    delivering the batch cannot write to directly. A batch is complete only when its
+    manifest (waing-YYYY-MM-DD.manifest.json, written last) is present and every file
+    it lists is there at the listed size, so a half-copied batch is never swapped in.
+    Today's files are copied in and verified first; only then are the previous days'
+    waing-*.mp3 files removed from DailyIDs and the staging batch cleared. Returns the
+    batch date, or None when there is nothing complete to sync. Raises OSError on a
+    copy failure, leaving the previous batch in place."""
+    if not staging_dir or not os.path.isdir(staging_dir):
+        return None
+    manifests = []
+    for name in os.listdir(staging_dir):
+        m = re.match(r"^waing-(\d{4}-\d{2}-\d{2})\.manifest\.json$", name, re.IGNORECASE)
+        if m:
+            manifests.append((m.group(1), name))
+    if not manifests:
+        return None
+    date, manifest_name = max(manifests)
+    try:
+        with open(os.path.join(staging_dir, manifest_name), encoding="utf-8") as f:
+            manifest = json.load(f)
+        files = manifest["files"]
+        if manifest.get("date") != date or not isinstance(files, dict) or not files:
+            return None
+        for name, size in files.items():
+            m = DAILY_ID_RE.match(name)
+            if not m or m.group(1) != date or os.path.basename(name) != name:
+                return None
+            path = os.path.join(staging_dir, name)
+            if not os.path.isfile(path) or os.path.getsize(path) != int(size) or int(size) <= 0:
+                return None                      # still arriving; try again later
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    os.makedirs(daily_dir, exist_ok=True)
+    for name, size in sorted(files.items()):
+        src = os.path.join(staging_dir, name)
+        tmp = os.path.join(daily_dir, ".tmp-" + name)
+        for attempt in range(3):                 # sync folders can briefly lock files
+            try:
+                shutil.copyfile(src, tmp)
+                break
+            except OSError:
+                if attempt == 2:
+                    raise
+                time.sleep(0.5)
+        if os.path.getsize(tmp) != int(size):
+            os.unlink(tmp)
+            raise OSError(f"daily ID {name} copied at the wrong size")
+        os.replace(tmp, os.path.join(daily_dir, name))
+    for name in os.listdir(daily_dir):           # previous days out, nothing else touched
+        if DAILY_ID_RE.match(name) and name not in files:
+            try:
+                os.unlink(os.path.join(daily_dir, name))
+            except OSError:
+                pass
+    for name in os.listdir(staging_dir):         # clear the staged batch and any older ones
+        if DAILY_ID_RE.match(name) or re.match(r"^waing-\d{4}-\d{2}-\d{2}\.manifest\.json$",
+                                               name, re.IGNORECASE):
+            try:
+                os.unlink(os.path.join(staging_dir, name))
+            except OSError:
+                pass
+    return date
+
+
 # ---------------------------------------------------------------- music library
 class Library:
     """Your music, from one or more folders.
@@ -2760,6 +2832,8 @@ class Station:
 
     # -- break logic, run between every song
     def run_break(self):
+        if hasattr(self.hub, "maybe_sync_daily_ids"):
+            self.hub.maybe_sync_daily_ids()
         now = dt.datetime.now()
         soon = now + dt.timedelta(minutes=3)
         top_key = soon.strftime("%Y%m%d%H")
@@ -3066,6 +3140,16 @@ class Hub:
         self.plex_watch = PlexWatch(cfg.get("plex", {}), self)
         if self.plex.enabled:
             threading.Thread(target=self.plex_watch.run, daemon=True, name="plex-watch").start()
+        # Daily station IDs arrive in a local staging folder and are swapped into
+        # DailyIDs next to radio.py (see sync_daily_ids). The staging folder defaults
+        # to ~/WaingDailyIDs; [paths] daily_ids_staging overrides it, "" turns it off.
+        staging = paths.get("daily_ids_staging", "~/WaingDailyIDs")
+        staging = os.path.expanduser(str(staging)) if staging else ""
+        self.daily_ids_staging = staging if (not staging or os.path.isabs(staging)) \
+            else os.path.join(here, staging)
+        self.daily_ids_dir = os.path.join(here, "DailyIDs")
+        self._daily_sync_lock = threading.Lock()
+        self._daily_sync_last = 0.0
         self.channel_cfgs = channel_configs(cfg)
         self.stations = collections.OrderedDict()
         for ch in self.channel_cfgs:
@@ -3075,6 +3159,31 @@ class Hub:
                 self.ai.bind_station(cid, station)
         self.default = next(iter(self.stations.values()))
         log.info("Stations: %s", ", ".join(f"{x.name} ({x.base}/)" for x in self.stations.values()))
+        self.maybe_sync_daily_ids(force=True)
+
+    def maybe_sync_daily_ids(self, force=False):
+        """Check the staging folder for a fresh daily ID batch, at most every 5 minutes,
+        in a background thread so playout never waits on file copies."""
+        if not self.daily_ids_staging:
+            return
+        now = time.time()
+        if not force and now - self._daily_sync_last < 300:
+            return
+        self._daily_sync_last = now
+        threading.Thread(target=self._sync_daily_ids, daemon=True,
+                         name="daily-ids-sync").start()
+
+    def _sync_daily_ids(self):
+        if not self._daily_sync_lock.acquire(blocking=False):
+            return
+        try:
+            date = sync_daily_ids(self.daily_ids_staging, self.daily_ids_dir)
+            if date:
+                log.info("Daily station IDs for %s are in DailyIDs; previous batch removed", date)
+        except Exception as e:                   # never let a copy problem reach playout
+            log.warning("Daily station ID sync failed, previous batch kept: %s", e)
+        finally:
+            self._daily_sync_lock.release()
         host, port = s.get("host", "0.0.0.0"), int(s.get("port", 8000))
         for attempt in range(20):                # after a restart the old copy may still hold the port
             try:

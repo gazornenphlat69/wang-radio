@@ -182,6 +182,34 @@ def unit_checks(station_module):
           cfgs[0]["station_ids"] == [os.path.join("/station", "RadioIDs"),
                                      os.path.join("/station", "DailyIDs")] and
           cfgs[0]["id_script"] == os.path.join("/station", "RadioIDs", "ids.txt"))
+    # daily ID staging sync: complete batch in, previous day out, incomplete left alone
+    tmp = tempfile.mkdtemp(prefix="hr_daily_")
+    try:
+        staging, daily = os.path.join(tmp, "staging"), os.path.join(tmp, "DailyIDs")
+        os.makedirs(staging)
+        os.makedirs(daily)
+        with open(os.path.join(daily, "waing-2026-12-28-01.mp3"), "wb") as f:
+            f.write(b"yesterday")
+        with open(os.path.join(daily, "keep-me.mp3"), "wb") as f:
+            f.write(b"permanent")
+        files = {}
+        for i in (1, 2):
+            name = f"waing-2026-12-29-{i:02d}.mp3"
+            with open(os.path.join(staging, name), "wb") as f:
+                f.write(b"today" * i)
+            files[name] = os.path.getsize(os.path.join(staging, name))
+        check("daily ids: no manifest means no swap",
+              m.sync_daily_ids(staging, daily) is None and
+              os.path.isfile(os.path.join(daily, "waing-2026-12-28-01.mp3")))
+        with open(os.path.join(staging, "waing-2026-12-29.manifest.json"), "w") as f:
+            json.dump({"date": "2026-12-29", "files": files}, f)
+        check("daily ids: complete staged batch swaps in and clears staging",
+              m.sync_daily_ids(staging, daily) == "2026-12-29" and
+              sorted(os.listdir(daily)) == ["keep-me.mp3", "waing-2026-12-29-01.mp3",
+                                            "waing-2026-12-29-02.mp3"] and
+              os.listdir(staging) == [])
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
     plex_watch_checks(m)
     library_filter_checks(m)
 
