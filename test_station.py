@@ -168,6 +168,20 @@ def unit_checks(station_module):
     g = m.Station._build_filter({"filter_genre": "rock"}, hub)
     check("filter: genre match is case-insensitive",
           g("/x/a.mp3", {"genre": "Classic ROCK"}) and not g("/x/b.mp3", {"genre": "Jazz"}))
+    # station ID folders: permanent RadioIDs + rotating DailyIDs by default
+    check("ids: no station_ids setting means RadioIDs and DailyIDs next to radio.py",
+          m.station_id_dirs("", "/station") == [os.path.join("/station", "RadioIDs"),
+                                                os.path.join("/station", "DailyIDs")])
+    check("ids: one station_ids path still works on its own",
+          m.station_id_dirs("/elsewhere/ids", "/station") == ["/elsewhere/ids"])
+    check("ids: a list of folders is kept, relative paths anchored at radio.py",
+          m.station_id_dirs(["RadioIDs", "DailyIDs"], "/station") ==
+          [os.path.join("/station", "RadioIDs"), os.path.join("/station", "DailyIDs")])
+    cfgs = m.channel_configs({"station": {"name": "T"}, "paths": {"music": []}}, base_dir="/station")
+    check("ids: channel config carries both ID folders and the script default",
+          cfgs[0]["station_ids"] == [os.path.join("/station", "RadioIDs"),
+                                     os.path.join("/station", "DailyIDs")] and
+          cfgs[0]["id_script"] == os.path.join("/station", "RadioIDs", "ids.txt"))
     plex_watch_checks(m)
     library_filter_checks(m)
 

@@ -2081,7 +2081,9 @@ class Station:
         self.effects_dir = ch.get("effects", "")
         self.effects_per_hour = float(cfg.get("ai", {}).get("effects_per_hour", 6))
         self.effect_times = collections.deque()    # when each effect last played (for effects_per_hour)
-        self.ids_dir = ch["station_ids"]
+        ids = ch["station_ids"]
+        self.ids_dirs = list(ids) if isinstance(ids, (list, tuple)) else ([ids] if ids else [])
+        self.ids_dir = self.ids_dirs[0] if self.ids_dirs else ""
         self.id_interval = float(ch["id_interval"])
         self.id_script = ch["id_script"]
         self.last_id_at, self.last_line = 0.0, None
@@ -2731,12 +2733,15 @@ class Station:
             return []
 
     def station_id(self):
-        """A random station ID: either an audio file from the IDs folder or a line from the
-        script read in a random voice (each source has an even chance when both exist)."""
+        """A random station ID: either an audio file from the IDs folders (the permanent
+        RadioIDs plus the rotating DailyIDs, rescanned every break so a fresh daily batch
+        is picked up without a restart) or a line from the script read in a random voice
+        (each source has an even chance when both exist)."""
         if self.interrupt.is_set():
             return
         self.last_id_at = time.time()
-        files, lines = list_audio(self.ids_dir), self.id_lines()
+        files = [f for folder in self.ids_dirs for f in list_audio(folder)]
+        lines = self.id_lines()
         sources = [name for name, items in (("file", files), ("script", lines)) if items]
         if not sources:
             self.say(self.tagline, dj=False)
@@ -2979,8 +2984,31 @@ def _slug(text):
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-") or "station"
 
 
-def channel_configs(cfg):
+def station_id_dirs(value, base_dir):
+    """Station ID folders from a station_ids setting: one path, a list of paths, or
+    nothing. With nothing set, the station plays the permanent RadioIDs folder and the
+    rotating DailyIDs folder next to radio.py, so a fresh batch of daily IDs dropped
+    into DailyIDs (and yesterday's removed) is on air with no config and no restart.
+    Relative paths are taken from the folder radio.py lives in, not the working folder."""
+    if isinstance(value, (list, tuple)):
+        values = [str(v).strip() for v in value if str(v).strip()]
+    elif value:
+        values = [str(value).strip()]
+    else:
+        values = []
+    if not values:
+        return [os.path.join(base_dir, "RadioIDs"), os.path.join(base_dir, "DailyIDs")]
+    dirs = []
+    for v in values:
+        v = os.path.expanduser(v)
+        dirs.append(v if os.path.isabs(v) else os.path.join(base_dir, v))
+    return dirs
+
+
+def channel_configs(cfg, base_dir=None):
     """Stations from [[channels]] in radio.toml; without it, one station from [paths] (old style)."""
+    if base_dir is None:
+        base_dir = os.path.dirname(os.path.abspath(__file__))
     st, paths, idc = cfg.get("station", {}), cfg.get("paths", {}), cfg.get("ids", {})
     main_name = st.get("name", "HomeRadio")
     raw = cfg.get("channels") or [{"id": "main", "name": main_name, "music": paths.get("music", [])}]
@@ -2991,13 +3019,13 @@ def channel_configs(cfg):
         while cid in seen:
             cid += "-2"
         seen.add(cid)
-        ids_dir = os.path.expanduser(c.get("station_ids", paths.get("station_ids", "")) or "")
+        ids_dirs = station_id_dirs(c.get("station_ids", paths.get("station_ids", "")), base_dir)
         script = os.path.expanduser(c.get("id_script", idc.get("script", "")) or "")
         out.append({
             "id": cid, "name": name, "first": i == 0, "persona": c.get("persona", "default"),
             "music": c.get("music") or paths.get("music", []),
-            "station_ids": ids_dir,
-            "id_script": script or (os.path.join(ids_dir, "ids.txt") if ids_dir else ""),
+            "station_ids": ids_dirs,
+            "id_script": script or os.path.join(ids_dirs[0], "ids.txt"),
             "id_interval": c.get("id_interval_minutes", idc.get("interval_minutes", 10)),
             "logos": os.path.expanduser(c.get("logos", paths.get("logos", "")) or ""),
             "logo": os.path.expanduser(c.get("logo", paths.get("logo", "")) or ""),

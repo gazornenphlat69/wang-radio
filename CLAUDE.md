@@ -12,6 +12,10 @@ WANG Radio Android app.
 - `homeradio_chat.py` - station chat, vibe search, research. Imported lazily by homeradio_ai.py.
 - `radio.toml` - the real config (secrets; never committed). `radio_ai_example.toml` is the template.
 - `assets/` - next.mp3, back.mp3, record_scratch.mp3.
+- `RadioIDs/` - permanent station ID MP3s. `DailyIDs/` - the day's fresh station ID MP3s,
+  replaced each morning (audio git-ignored). With no `station_ids` in radio.toml, both
+  folders next to radio.py are the ID rotation; `station_ids` also accepts a list.
+  ID folders are rescanned at every break, so swapping DailyIDs needs no restart.
 - `effects/` - optional sound effects the DJ can drop into breaks. `effects_cache/` holds level-matched copies.
 - `test_station.py` - test harness (see Testing).
 - `app/` (+ root `build.gradle.kts`, `settings.gradle.kts`, `gradlew`) - WANG Radio Android app (Kotlin, Media3, Android Auto). See `ANDROID_SPEC.md`.
