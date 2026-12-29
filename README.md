@@ -55,6 +55,9 @@ In the car you get artwork, song title and artist, play/stop, five ★ buttons, 
 
 **Rating in the car:** tap a star to rate the song; it's saved right away. ★ (1 star) plays the record scratch and skips the song.
 
+## Station IDs
+At breaks the station plays a random station ID. With no `station_ids` setting in `radio.toml`, it plays from two folders next to `radio.py`: `RadioIDs` (the permanent IDs) and `DailyIDs` (a fresh batch, replaced each day — yesterday's files removed, today's added). Both are rescanned at every break, so a new daily batch is on air with no restart and no config change. Daily audio files are git-ignored, so they never end up in the repository. To use other folders, set `station_ids` under `[paths]` (or per channel) to one folder or a list of folders; relative paths are taken from the folder `radio.py` lives in. An `ids.txt` in the first folder adds spoken IDs, one per line, read in a random voice. A fresh daily batch can also be dropped in a local staging folder (`~/WaingDailyIDs` by default, `[paths] daily_ids_staging` to change it, `""` to turn it off): files named `waing-YYYY-MM-DD-01.mp3` and so on, plus a `waing-YYYY-MM-DD.manifest.json` written last listing each file and its size. The station checks the staging folder at startup and every few minutes, and once a complete batch is there it copies it into `DailyIDs`, removes the previous day's batch, and clears the staging folder — useful when the station folder itself is on a network or sync drive that the program delivering the batch cannot write to.
+
 ## Controls
 - **⏭ Next:** the station plays `next.mp3`, then the next song.
 - **⏮ Back:** the station plays `back.mp3`, then the previous song. Press it again to keep going further back.

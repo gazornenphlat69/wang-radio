@@ -16,6 +16,13 @@ effects_cache/
 *.log
 radio.log
 
+# ---- Daily station IDs: replaced every morning, never committed ----
+DailyIDs/*.mp3
+DailyIDs/*.wav
+DailyIDs/*.flac
+DailyIDs/*.ogg
+DailyIDs/*.m4a
+
 # ---- Python ----
 __pycache__/
 *.pyc

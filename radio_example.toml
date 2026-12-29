@@ -12,6 +12,17 @@ name = "My Radio"                 # shown on the web player and in the Android a
 # backslashes on Windows, for example "C:/Music" or "C:\\Music".
 music = ["C:/Music"]
 assets = "assets"                 # next.mp3, back.mp3 and record_scratch.mp3 live here
+# station_ids = ["RadioIDs", "DailyIDs"]   # optional: this is already the default.
+#   Station ID audio folders, played in rotation at breaks. RadioIDs holds the
+#   permanent IDs; DailyIDs holds a fresh batch that is replaced each day.
+#   One folder also works: station_ids = "C:/MyIDs". Relative paths are taken
+#   from the folder radio.py lives in. An ids.txt in the first folder adds
+#   spoken IDs, one per line.
+# daily_ids_staging = "~/WaingDailyIDs"   # optional: this is already the default.
+#   A fresh daily batch (waing-YYYY-MM-DD-01.mp3 ... plus a
+#   waing-YYYY-MM-DD.manifest.json written last) dropped in this local folder is
+#   swapped into DailyIDs by the station itself, previous day removed. Handy when
+#   the station folder is on a network or sync drive. Set to "" to turn it off.
 
 [stream]
 host = "0.0.0.0"                  # listen on all network interfaces; use "127.0.0.1" for this PC only
